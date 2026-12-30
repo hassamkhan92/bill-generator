@@ -3,7 +3,7 @@
  * Usage (from source/):
  *   npx tsx src/scripts/inspect-bill.ts ../train/bills/KESC_0008.png
  *
- * Requires API_KEY in source/.env (never touches csv/ templates or writes submission files).
+ * Requires GEMINI_API_KEY in source/.env.local (never touches csv/ templates or writes submission files).
  */
 import fs from "node:fs";
 import path from "node:path";

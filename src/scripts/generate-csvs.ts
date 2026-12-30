@@ -29,8 +29,7 @@ import {
   readLevel1Template,
   readLevel2Template,
   validateGeneratedCsvs,
-  writeLevel1Csv,
-  writeLevel2Csv,
+  writeValidatedCsvPair,
 } from "../core/index.js";
 
 function parseArgs(argv: string[]): Record<string, string | boolean> {
@@ -154,13 +153,11 @@ async function main(): Promise<void> {
       });
     }
 
-    writeLevel1Csv(l1Template, level1ByBillId, l1Out);
-    writeLevel2Csv(l2Template, answersByBillId, l2Out);
-
-    // Independent round-trip audit
-    const audit = validateGeneratedCsvs({
+    const audit = writeValidatedCsvPair({
       level1TemplatePath: l1Template,
       level2TemplatePath: l2Template,
+      level1ByBillId,
+      answersByBillId,
       level1OutputPath: l1Out,
       level2OutputPath: l2Out,
     });

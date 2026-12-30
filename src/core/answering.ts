@@ -6,6 +6,7 @@ import { formatMonthLabel } from "./dates.js";
 import {
   BatchLevel2AnswersSchema,
   FREE_FORM_SYSTEM_PROMPT,
+  LEVEL2_SYSTEM_PROMPT,
   QUESTION_IDS,
   type QuestionId,
   buildBatchLevel2UserPrompt,
@@ -28,6 +29,18 @@ function fmtUnits(n: number | null): string {
     minimumFractionDigits: hasDecimals ? 1 : 0,
     maximumFractionDigits: hasDecimals ? 2 : 0,
   })} units`;
+}
+
+function hasMalformedQ4DateWindow(q: AllAnalyticsResult["Q4"]): boolean {
+  return q.tiers.some((tier) => /\b\d{1,2}--[A-Z]{2,3}\b/i.test(tier.dateWindowRaw ?? ""));
+}
+
+function discloseMalformedQ4DateWindow(answer: string, q: AllAnalyticsResult["Q4"]): string {
+  const malformedWindows = q.tiers
+    .map((tier) => tier.dateWindowRaw)
+    .filter((window): window is string => window !== null && /\b\d{1,2}--[A-Z]{2,3}\b/i.test(window));
+  if (malformedWindows.length === 0 || /intended dates cannot be determined/i.test(answer)) return answer;
+  return `${answer} The bill prints malformed date windows as ${malformedWindows.map((window) => `"${window}"`).join(" and ")}; their intended dates cannot be determined from the bill.`;
 }
 
 /**
@@ -120,7 +133,10 @@ export function formatDeterministicAnswer(
         const win = t.dateWindowRaw ? ` [${t.dateWindowRaw}]` : "";
         return `${t.label}${pct}: surcharge ${sur}${pay}${win}`;
       });
-      return `If not paid by ${q.dueDate ?? "the due date"} (${fmtPkr(q.payableWithinDueDate)}), the printed late payment tiers are: ${tierStrs.join("; ")}.`;
+      const malformedDateNote = hasMalformedQ4DateWindow(q)
+        ? " The printed date windows are malformed; their intended dates cannot be determined from the bill."
+        : "";
+      return `If not paid by ${q.dueDate ?? "the due date"} (${fmtPkr(q.payableWithinDueDate)}), the printed late payment tiers are: ${tierStrs.join("; ")}.${malformedDateNote}`;
     }
 
     case "Q5": {
@@ -279,7 +295,7 @@ export interface BatchAnswerResult {
   llmError: string | null;
 }
 
-const DEFAULT_QUESTIONS: Array<{ id: QuestionId; text: string }> = [
+export const DEFAULT_LEVEL2_QUESTIONS: Array<{ id: QuestionId; text: string }> = [
   { id: "Q1", text: "Is this a net-metered (solar) connection or a standard connection? How did you tell?" },
   { id: "Q2", text: "Which month in the last 12 months had the highest units consumed?" },
   { id: "Q3", text: "How much fuel adjustment am I being charged (shown as FPA or FCA on the bill), and for which month?" },
@@ -305,7 +321,7 @@ export async function answerLevel2Questions(
   options: BatchAnswerOptions = {},
 ): Promise<BatchAnswerResult> {
   const useLLM = (options.useLLM ?? true) && llm !== null;
-  const questions = options.questions ?? DEFAULT_QUESTIONS;
+  const questions = options.questions ?? DEFAULT_LEVEL2_QUESTIONS;
 
   const fallbackAll = (llmError: string | null): BatchAnswerResult => {
     const answers = {} as Record<QuestionId, string>;
@@ -340,7 +356,10 @@ export async function answerLevel2Questions(
         answers[qid] = formatDeterministicAnswer(qid, result);
         usedFallbackIds.push(qid);
       } else {
-        answers[qid] = candidate;
+        answers[qid] =
+          qid === "Q4" && hasMalformedQ4DateWindow(result.analytics.Q4)
+            ? discloseMalformedQ4DateWindow(candidate, result.analytics.Q4)
+            : candidate;
       }
     }
 

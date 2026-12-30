@@ -177,7 +177,7 @@ export function buildPass2Prompts(params: {
     .join("\n");
 
   return {
-    systemPrompt: `You are an auditing vision verifier inspecting ZOOMED crops of a Pakistani electricity bill.\n\n${SHARED_RULES}\n\nIMPORTANT: Do NOT agree with Pass 1 out of politeness, and do NOT invent a number just to force arithmetic to match! Carefully inspect fold creases, shadows, small rotated digits, decimal points, minus signs, and overlapping table headers. If a digit is genuinely unreadable after zooming in, mark status "unreadable" and set pass2_raw_text to null.`,
+    systemPrompt: `You are an auditing vision verifier inspecting ZOOMED crops of a Pakistani electricity bill.\n\n${SHARED_RULES}\n\nIMPORTANT: Do NOT agree with Pass 1 out of politeness, and do NOT invent a number just to force arithmetic to match! Carefully inspect fold creases, shadows, small rotated digits, decimal points, minus signs, and overlapping table headers. When a validation or summary diagnostic reports an arithmetic mismatch, re-examine the implicated printed digits rather than automatically confirming Pass 1. Arithmetic is evidence of a possible misread, not proof of a replacement value. Confirm or correct only what the zoomed bill image visibly supports; if it remains unclear, mark status "unreadable" and set pass2_raw_text to null.`,
     userPrompt: `
 Layout: ${params.layout}
 Verification triggers:

@@ -133,6 +133,13 @@ export function writeLevel1Csv(
       issues.push(`Serialized JSON for "${row.bill_id}" contains unexpected newlines.`);
       continue;
     }
+    const pii = detectPiiPatterns(singleLine);
+    if (pii.length > 0) {
+      issues.push(
+        `Serialized JSON for "${row.bill_id}" contains possible PII (${pii.map((finding) => finding.id).join(", ")}).`,
+      );
+      continue;
+    }
     outputRows.push([row.bill_id, singleLine]);
   }
 
@@ -170,6 +177,13 @@ export function writeLevel2Csv(
     const cleaned = rawAnswer?.replace(/\r?\n+/g, " ").trim() ?? "";
     if (!cleaned) {
       issues.push(`Empty or missing answer for ${row.bill_id} / ${row.question_id}.`);
+      continue;
+    }
+    const pii = detectPiiPatterns(cleaned);
+    if (pii.length > 0) {
+      issues.push(
+        `Answer for ${row.bill_id} / ${row.question_id} contains possible PII (${pii.map((finding) => finding.id).join(", ")}).`,
+      );
       continue;
     }
     outputRows.push([row.bill_id, row.question_id, row.question, cleaned]);
@@ -291,4 +305,46 @@ export function validateGeneratedCsvs(params: {
     level2RowCount: out2.length,
     issues,
   };
+}
+
+export function writeValidatedCsvPair(params: {
+  level1TemplatePath: string;
+  level2TemplatePath: string;
+  level1ByBillId: Record<string, Level1>;
+  answersByBillId: Record<string, Record<string, string>>;
+  level1OutputPath: string;
+  level2OutputPath: string;
+}): CsvAuditReport {
+  const level1OutputPath = path.resolve(params.level1OutputPath);
+  const level2OutputPath = path.resolve(params.level2OutputPath);
+  assertNotSameFile(params.level1TemplatePath, level1OutputPath);
+  assertNotSameFile(params.level2TemplatePath, level2OutputPath);
+  const outputDirectory = path.dirname(level1OutputPath);
+  if (path.dirname(level2OutputPath) !== outputDirectory) {
+    throw new Error("Level 1 and Level 2 outputs must be in the same directory.");
+  }
+
+  fs.mkdirSync(outputDirectory, { recursive: true });
+  const stagingDirectory = fs.mkdtempSync(path.join(outputDirectory, ".bill-csv-stage-"));
+  const stagedLevel1 = path.join(stagingDirectory, "level1.csv");
+  const stagedLevel2 = path.join(stagingDirectory, "level2.csv");
+  try {
+    writeLevel1Csv(params.level1TemplatePath, params.level1ByBillId, stagedLevel1);
+    writeLevel2Csv(params.level2TemplatePath, params.answersByBillId, stagedLevel2);
+    const audit = validateGeneratedCsvs({
+      level1TemplatePath: params.level1TemplatePath,
+      level2TemplatePath: params.level2TemplatePath,
+      level1OutputPath: stagedLevel1,
+      level2OutputPath: stagedLevel2,
+    });
+    if (!audit.valid) {
+      throw new CsvValidationError("Generated CSV validation failed.", audit.issues);
+    }
+
+    fs.renameSync(stagedLevel1, level1OutputPath);
+    fs.renameSync(stagedLevel2, level2OutputPath);
+    return audit;
+  } finally {
+    fs.rmSync(stagingDirectory, { recursive: true, force: true });
+  }
 }

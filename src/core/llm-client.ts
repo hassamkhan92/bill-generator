@@ -48,20 +48,37 @@ export class LLMServiceError extends Error {
   }
 }
 
-function isRetryableError(err: unknown): { retryable: boolean; status: number | null; message: string } {
-  const rawMsg = err instanceof Error ? err.message : String(err);
+function classifyGeminiError(err: unknown): {
+  retryable: boolean;
+  quotaExhausted: boolean;
+  status: number | null;
+  message: string;
+} {
+  const rawMsg =
+    err instanceof Error
+      ? err.message
+      : typeof err === "object" && err !== null && "message" in err && typeof err.message === "string"
+        ? err.message
+        : String(err);
   const status =
     typeof err === "object" && err !== null && "status" in err && typeof err.status === "number"
       ? err.status
       : null;
 
   const is429 = status === 429 || /\b429\b|RESOURCE_EXHAUSTED|rate limit/i.test(rawMsg);
+  const quotaExhausted =
+    is429 && /quota|resource[_\s-]*exhausted|free[_\s-]*tier/i.test(rawMsg);
   const is5xx = (status !== null && status >= 500 && status < 600) || /\b50[0234]\b|UNAVAILABLE|INTERNAL/i.test(rawMsg);
   const isNetwork = /ECONNRESET|ETIMEDOUT|fetch failed|network/i.test(rawMsg);
 
   // Never leak accidental API key strings inside error text
   const sanitized = rawMsg.replace(/AIza[0-9A-Za-z\-_]{20,}/g, "[REDACTED_KEY]");
-  return { retryable: is429 || is5xx || isNetwork, status, message: sanitized };
+  return {
+    retryable: !quotaExhausted && (is429 || is5xx || isNetwork),
+    quotaExhausted,
+    status,
+    message: sanitized,
+  };
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -103,8 +120,22 @@ export class GeminiProvider implements LLMProvider {
         return await fn();
       } catch (err) {
         lastError = err;
-        const info = isRetryableError(err);
+        const info = classifyGeminiError(err);
+        if (info.quotaExhausted) {
+          throw new LLMServiceError(
+            "Gemini API quota is exhausted. Check your Google AI Studio quota and try again after it resets.",
+            info.status,
+            false,
+          );
+        }
         if (!info.retryable || attempt === this.maxRetries) {
+          if (info.status === 429) {
+            throw new LLMServiceError(
+              "Gemini API is temporarily rate limited. Please wait a moment and try again.",
+              info.status,
+              false,
+            );
+          }
           throw new LLMServiceError(
             `Gemini API error (${info.status ?? "unknown"}): ${info.message}`,
             info.status,
@@ -212,10 +243,5 @@ export class GeminiProvider implements LLMProvider {
 }
 
 export function createLLMProvider(config: AppConfig): LLMProvider {
-  switch (config.modelProvider) {
-    case "gemini":
-      return new GeminiProvider(config);
-    default:
-      throw new LLMServiceError(`Unsupported MODEL_PROVIDER: ${String(config.modelProvider)}`);
-  }
+  return new GeminiProvider(config);
 }

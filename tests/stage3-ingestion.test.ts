@@ -142,15 +142,28 @@ function makeMockLLM(responses: {
 }
 
 describe("config & secret hygiene", () => {
-  it("loads defaults and rejects missing/placeholder API_KEY without crashing", () => {
-    const cfg = loadConfig({ MODEL_PROVIDER: "gemini", API_KEY: "your-google-ai-studio-api-key-here" });
+  it("uses the documented model and rejects a missing or placeholder Gemini key", () => {
+    const cfg = loadConfig({ GEMINI_API_KEY: "your-google-ai-studio-api-key" });
     expect(cfg.modelProvider).toBe("gemini");
+    expect(cfg.modelName).toBe("gemini-3.5-flash-lite");
+    expect(cfg.visionVerifyModelName).toBe(cfg.modelName);
     expect(cfg.apiKey).toBeNull();
     expect(() => requireApiKey(cfg)).toThrow(ConfigError);
   });
 
-  it("rejects unsupported MODEL_PROVIDER", () => {
-    expect(() => loadConfig({ MODEL_PROVIDER: "mindee" })).toThrow(ConfigError);
+  it("reads only the documented Gemini environment variables", () => {
+    const cfg = loadConfig({
+      GEMINI_API_KEY: "test-google-ai-studio-key",
+      GEMINI_MODEL: "test-gemini-model",
+    });
+
+    expect(cfg.apiKey).toBe("test-google-ai-studio-key");
+    expect(cfg.modelName).toBe("test-gemini-model");
+    expect(cfg.visionVerifyModelName).toBe("test-gemini-model");
+  });
+
+  it("uses the documented default model when GEMINI_MODEL is empty", () => {
+    expect(loadConfig({ GEMINI_MODEL: "  " }).modelName).toBe("gemini-3.5-flash-lite");
   });
 });
 
@@ -329,6 +342,55 @@ describe("extractAndAnalyzeBill pipeline (mocked Vision LLM)", () => {
     expect(res.qc.pass2_resolved_conflicts[0]).toContain("200");
     expect(res.qc.fields.total_taxes?.review_status).toBe("needs_review");
     expect(res.validation.qualityAdvisory).toBe(true);
+  });
+
+  it("does not mark a Pass 2 confirmation verified while an accounting mismatch remains", async () => {
+    const png = await makeSyntheticPng(910, 1339);
+    const pass1 = makeBaseRaw({
+      provider: "IESCO",
+      tariff: "A-1a(01)",
+      bill_month: "AUG 26",
+      charges: [],
+      total_charges: "1000",
+      taxes: [],
+      total_taxes: "180",
+      current_bill: "1200",
+      payable_within_due_date: "1200",
+      image_quality: "medium",
+      detected_hazards: ["folded_crease"],
+    });
+    const mock = makeMockLLM({
+      classify: {
+        provider: "IESCO",
+        layout_family: "DISCO_NEW_BILINGUAL",
+        image_quality: "medium",
+        detected_hazards: ["folded_crease"],
+        is_readable: true,
+        notes: null,
+      },
+      pass1,
+      pass2: {
+        field_checks: [
+          {
+            field_path: "total_taxes",
+            pass1_value: "180",
+            pass2_raw_text: "180",
+            status: "confirmed",
+            confidence: 0.99,
+            reason: "The tax total is legible in the focused crop.",
+          },
+        ],
+        verified_history_rows: [],
+        notes: null,
+      },
+    });
+
+    const result = await extractAndAnalyzeBill(png, "IESCO_MISMATCH.jpg", mock.llm);
+
+    expect(result.level1.total_taxes).toBe(180);
+    expect(result.validation.checks.current_bill.status).toBe("Doesn't match");
+    expect(result.qc.fields.total_taxes?.review_status).toBe("needs_review");
+    expect(result.qc.fields.total_taxes?.notes).toContain("accounting mismatch remains");
   });
 
   it("preserves null when Pass 2 marks a field unreadable (never guesses!)", async () => {

@@ -51,19 +51,14 @@ export class ConfigError extends Error {
   }
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const rawProvider = (env.MODEL_PROVIDER ?? "gemini").trim().toLowerCase();
-  if (rawProvider !== "gemini") {
-    throw new ConfigError(
-      `Unsupported MODEL_PROVIDER "${rawProvider}". Currently supported: "gemini".`,
-    );
-  }
-
-  const modelName = (env.MODEL_NAME ?? "gemini-2.5-flash").trim();
-  const visionVerifyModelName = (env.VISION_VERIFY_MODEL_NAME ?? "gemini-2.5-pro").trim();
-  const rawKey = env.API_KEY?.trim() ?? env.GEMINI_API_KEY?.trim() ?? "";
+export function loadConfig(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): AppConfig {
+  const modelName = env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
+  const rawKey = env.GEMINI_API_KEY?.trim() ?? "";
   const isPlaceholder =
     !rawKey ||
+    rawKey === "your-google-ai-studio-api-key" ||
     rawKey === "your-google-ai-studio-api-key-here" ||
     rawKey === "your-api-key-here";
 
@@ -77,7 +72,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   return {
     modelProvider: "gemini",
     modelName,
-    visionVerifyModelName,
+    visionVerifyModelName: modelName,
     apiKey: isPlaceholder ? null : rawKey,
     enablePass2,
     maxRetries,
@@ -87,7 +82,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 export function requireApiKey(config: AppConfig): string {
   if (!config.apiKey) {
     throw new ConfigError(
-      "Missing API_KEY. Copy source/.env.example to source/.env and set your Google AI Studio API key.",
+      "Missing GEMINI_API_KEY. Copy source/.env.example to source/.env.local and set your Google AI Studio API key.",
     );
   }
   return config.apiKey;

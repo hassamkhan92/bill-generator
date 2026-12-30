@@ -432,6 +432,26 @@ function applyPass2Verification(
   return updated;
 }
 
+function markUnresolvedPass2FieldsForReview(qc: BillQC, validation: BillValidationReport): void {
+  const unresolvedFields = new Set<string>();
+  if (validation.checks.current_bill.status === "Doesn't match") {
+    unresolvedFields.add("total_charges");
+    unresolvedFields.add("total_taxes");
+    unresolvedFields.add("current_bill");
+  }
+  if (validation.diagnostics.some((diagnostic) => diagnostic.id === "summary_net_plus_taxes_mismatch")) {
+    unresolvedFields.add("total_taxes");
+    unresolvedFields.add("current_bill");
+  }
+
+  for (const fieldPath of unresolvedFields) {
+    const field = qc.fields[fieldPath];
+    if (field?.pass_source !== "pass2" || field.review_status !== "verified_pass2") continue;
+    field.review_status = "needs_review";
+    field.notes = `${field.notes ?? "Pass 2 confirmed the printed value."} A related accounting mismatch remains after verification; manual review is required.`;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // End-to-End Orchestrator: Image -> Extract -> Normalize -> Validate -> Pass 2 -> Analytics
 // ---------------------------------------------------------------------------
@@ -605,6 +625,8 @@ export async function runPipelineOnPreprocessed(
       ),
     };
 
+    validation = validateBill(level1, extended, qc);
+    markUnresolvedPass2FieldsForReview(qc, validation);
     validation = validateBill(level1, extended, qc);
   }
 

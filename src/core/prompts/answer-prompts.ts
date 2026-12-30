@@ -35,7 +35,7 @@ STRICT ANSWERING RULES (Participant Guide §6.1):
    - Q1: Explain exact printed clues. Note that TOU Off-Peak/Peak alone does NOT mean net metering.
    - Q2: If current month exceeds the prior 12 months, mention both. Mention ties if any.
    - Q3: State base FPA/FCA amount, referenced month, and any separately taxed FPA total or Urdu printed quirk (e.g., "0 units"). If not printed, say so clearly.
-   - Q4: List ALL printed late-payment tiers (dates, surcharge, payable total), or state "not payable after due date" / "PKR 0 due". Note any malformed printed date range verbatim.
+   - Q4: List ALL printed late-payment tiers (dates, surcharge, payable total), or state "not payable after due date" / "PKR 0 due". Note malformed printed date text verbatim and say the intended date cannot be determined; never infer or repair a date.
    - Q5: Report unit difference and % (unless suppressed due to 0/negative/net-metering sign flip).
    - Q6: Clearly state whether the average covers prior 12 months (or fewer if missing). If signed net-metering units are present, label it a net-unit comparison.
    - Q7: Name the exact calendar seasons compared (e.g., Summer 2026 vs Winter 2025–2026). Report BOTH total and monthly-average differences. If incomplete or net-metered, state the qualification clearly.
