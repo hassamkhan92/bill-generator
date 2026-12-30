@@ -42,7 +42,7 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The server binds to loopbac
 2. Normalize and validate the extraction through the shared core pipeline.
 3. Run the four official checks and deterministic Q1–Q12 analytics.
 4. Generate grounded Q1–Q12 answers, with deterministic prose fallbacks if prose generation is unavailable.
-5. Review the image, fields, checks, answers, and editable English/Urdu draft replies.
+5. Review the image, fields, checks, answers, and editable English/Urdu draft replies. Generate a reply with Gemini from a verified Q&A answer, or type draft text and ask Gemini to rewrite it without adding facts or changing numbers. Staff-entered text is treated as user-provided context, not as verified bill data; review every draft before sending.
 
 The queue and uploaded image bytes are held in server memory for this local session. Remove a case from the queue or stop the server to clear it. Do not expose this unauthenticated local application to a public network. Upload only challenge-provided bills; do not send real customer bills or unnecessary personal information to Gemini. Google AI Studio Free Tier data-use terms may differ from paid services and may allow submitted prompts and responses to be used to improve Google products.
 
@@ -92,7 +92,7 @@ The test fixtures use the five manually reviewed training bills and independent 
 - `GET /api/cases`: list cases in the current server process.
 - `GET /api/cases/{caseId}/image`: serve that case's in-memory image.
 - `POST /api/cases/{caseId}/ask`: ask a grounded, PII-screened staff question.
-- `POST /api/cases/{caseId}/draft`: create a staff-reviewed English or Urdu reply from a verified answer.
+- `POST /api/cases/{caseId}/draft`: create a staff-reviewed English or Urdu reply with Gemini from a verified answer (`questionId`) or rewrite staff-entered text (`draftText`, up to 2,000 characters). Both modes apply PII checks; staff must review the result before sending.
 - `POST /api/generate-csv`: generate and validate template-ordered CSVs from queued cases.
 - `DELETE /api/cases/{caseId}`: remove a case and its image from the process memory.
 
