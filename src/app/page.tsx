@@ -46,6 +46,7 @@ export default function HelpdeskPage() {
   const [draftReply, setDraftReply] = useState("");
   const [draftLanguage, setDraftLanguage] = useState<"en" | "ur">("en");
   const [draftQuestionId, setDraftQuestionId] = useState<QuestionId | null>(null);
+  const [draftGeneratedWithGemini, setDraftGeneratedWithGemini] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const selectedCase = useMemo(
@@ -79,6 +80,7 @@ export default function HelpdeskPage() {
     setCustomAnswer("");
     setDraftReply("");
     setDraftQuestionId(null);
+    setDraftGeneratedWithGemini(false);
   }
 
   async function handleUpload(event: FormEvent<HTMLFormElement>) {
@@ -154,6 +156,8 @@ export default function HelpdeskPage() {
     if (!selectedCase) return;
     setBusyAction(`draft-${questionId}`);
     setDraftQuestionId(questionId);
+    setDraftGeneratedWithGemini(false);
+    setDraftReply("");
     setNotice("");
     try {
       const response = await fetch(`/api/cases/${selectedCase.id}/draft`, {
@@ -163,6 +167,30 @@ export default function HelpdeskPage() {
       });
       const result = await readResponse<{ reply: string; piiBlocked: boolean }>(response);
       setDraftReply(result.reply);
+      setDraftGeneratedWithGemini(!result.piiBlocked);
+      if (result.piiBlocked) setNotice("The draft was blocked by the privacy guard.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not generate the draft reply.");
+    } finally {
+      setBusyAction("");
+    }
+  }
+
+  async function generateTypedDraft() {
+    if (!selectedCase || !draftReply.trim()) return;
+    const sourceText = draftReply.trim();
+    setBusyAction("draft-text");
+    setDraftGeneratedWithGemini(false);
+    setNotice("");
+    try {
+      const response = await fetch(`/api/cases/${selectedCase.id}/draft`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ draftText: sourceText, language: draftLanguage }),
+      });
+      const result = await readResponse<{ reply: string; piiBlocked: boolean }>(response);
+      setDraftReply(result.reply);
+      setDraftGeneratedWithGemini(!result.piiBlocked);
       if (result.piiBlocked) setNotice("The draft was blocked by the privacy guard.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not generate the draft reply.");
@@ -413,14 +441,38 @@ export default function HelpdeskPage() {
                       <div><p className="eyebrow">Staff-reviewed message</p><h3>Draft customer reply</h3></div>
                     </div>
                     <label className="field-label" htmlFor="draft-language">Language</label>
-                    <select id="draft-language" value={draftLanguage} onChange={(event) => setDraftLanguage(event.target.value as "en" | "ur")}>
+                    <select
+                      id="draft-language"
+                      value={draftLanguage}
+                      onChange={(event) => {
+                        setDraftLanguage(event.target.value as "en" | "ur");
+                        setDraftReply("");
+                        setDraftGeneratedWithGemini(false);
+                      }}
+                    >
                       <option value="en">English</option>
                       <option value="ur">Urdu</option>
                     </select>
-                    <textarea className="draft-textarea" value={draftReply} onChange={(event) => setDraftReply(event.target.value)} placeholder={draftQuestionId ? "Your generated draft will appear here." : "Choose “Draft customer reply” beside a verified answer."} />
+                    <textarea className="draft-textarea" value={draftReply} onChange={(event) => {
+                      setDraftReply(event.target.value);
+                      setDraftGeneratedWithGemini(false);
+                    }} placeholder={draftQuestionId ? "Your generated draft will appear here, or type text for Gemini to rewrite." : "Type draft text here, or choose “Draft customer reply” beside a verified answer."} />
                     <div className="button-row">
+                      <button
+                        className="button button-primary"
+                        onClick={() => draftReply.trim() ? generateTypedDraft() : draftQuestionId && createDraft(draftQuestionId)}
+                        disabled={(!draftQuestionId && !draftReply.trim()) || busyAction.startsWith("draft-")}
+                      >
+                        {busyAction.startsWith("draft-") ? "Generating with Gemini…" : "Generate with Gemini"}
+                      </button>
                       <button className="button button-secondary" onClick={copyDraft} disabled={!draftReply}>Copy reply</button>
-                      <span className="caption">{draftQuestionId ? `Based on ${draftQuestionId}; edit before sending.` : "Review and edit before sending."}</span>
+                      <span className="caption">
+                        {draftGeneratedWithGemini
+                          ? `Generated by Gemini from ${draftQuestionId}; review and edit before sending.`
+                          : draftQuestionId
+                            ? `Selected answer: ${draftQuestionId}. Generate a Gemini draft, then review it before sending.`
+                            : "Select “Draft customer reply” beside a verified answer first."}
+                      </span>
                     </div>
                   </section>
                 </div>

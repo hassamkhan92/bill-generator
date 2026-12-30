@@ -8,6 +8,7 @@ import {
   QUESTION_IDS,
   computeAllAnalytics,
   answerLevel2Questions,
+  generateDraftReply,
   validateBill,
 } from "../src/core/index.js";
 
@@ -171,5 +172,34 @@ describe("Q4 malformed printed date windows", () => {
 
     expect(answers.usedFallbackIds).not.toContain("Q4");
     expect(answers.answers.Q4).toBe("Model answer");
+  });
+
+  it("uses Gemini text generation to rewrite staff-entered draft text", async () => {
+    let capturedPrompt = "";
+    const llm: LLMProvider = {
+      name: "gemini",
+      model: "test-model",
+      async extractStructured<T>(params: ExtractStructuredParams<T>): Promise<T> {
+        return params.schema.parse({});
+      },
+      async generateText(params) {
+        capturedPrompt = `${params.systemPrompt}\n${params.userPrompt}`;
+        return "Your bill is PKR 1,200.";
+      },
+    };
+
+    const result = await generateDraftReply({
+      question: "Rewrite this staff-provided draft for the customer.",
+      answer: "Bill is PKR 1,200.",
+      provider: "IESCO",
+      billMonth: "2025-02",
+      source: "staff_draft",
+      llm,
+    });
+
+    expect(result.reply).toBe("Your bill is PKR 1,200.");
+    expect(capturedPrompt).toContain("staff-provided draft");
+    expect(capturedPrompt).toContain("Draft text to rewrite: Bill is PKR 1,200.");
+    expect(capturedPrompt).toContain("Do not add facts or assumptions");
   });
 });

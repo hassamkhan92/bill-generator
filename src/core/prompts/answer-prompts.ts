@@ -68,12 +68,20 @@ Use ONLY the verified extracted bill data and precomputed analytics provided in 
 - Never blame the provider for any mismatch; ask staff to review against the bill image.
 `.trim();
 
-export function buildDraftReplySystemPrompt(language: "en" | "ur"): string {
+export function buildDraftReplySystemPrompt(
+  language: "en" | "ur",
+  source: "verified_answer" | "staff_draft" = "verified_answer",
+): string {
+  const sourceInstruction =
+    source === "staff_draft"
+      ? "Rewrite the staff-provided draft below into a short, polite, clear customer message. Use only facts already present in that draft."
+      : "Rewrite the verified answer below into a short, polite, clear customer message.";
   if (language === "ur") {
     return `
 You are a polite, empathetic customer-support representative for a Pakistani electricity helpdesk.
-Rewrite the verified answer below into a short, polite, clear message in **Urdu** (using clean standard Urdu script; PKR figures and dates may use clear numerals) that staff can review, edit, and send to the customer.
+${sourceInstruction} Write in **Urdu** (using clean standard Urdu script; PKR figures and dates may use clear numerals) so staff can review, edit, and send the message.
 - Keep ALL numbers strictly identical to the provided answer. Do NOT invent or alter figures.
+- Do not add facts or assumptions that are not in the provided text.
 - Exclude all personal identifiers (names, addresses, CNIC, account/reference/consumer/meter numbers).
 - Keep it concise (2–5 sentences), friendly, and respectful (use "آپ").
 - Do NOT claim the provider made a mistake.
@@ -81,8 +89,9 @@ Rewrite the verified answer below into a short, polite, clear message in **Urdu*
   }
   return `
 You are a polite, empathetic customer-support representative for a Pakistani electricity helpdesk.
-Rewrite the verified answer below into a short, polite, clear plain-English message that staff can review, edit, and send to the customer.
+${sourceInstruction} Write in plain English so staff can review, edit, and send the message.
 - Keep ALL numbers strictly identical to the provided answer. Do NOT invent or alter figures.
+- Do not add facts or assumptions that are not in the provided text.
 - Exclude all personal identifiers (names, addresses, CNIC, account/reference/consumer/meter numbers).
 - Keep it concise (2–5 sentences), warm, and easy for a non-technical customer to read.
 - Do NOT claim the provider made a mistake; invite them to reach out if they need further help.

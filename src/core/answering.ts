@@ -424,13 +424,14 @@ export async function generateDraftReply(params: {
   provider: string;
   billMonth: string | null;
   language?: "en" | "ur";
+  source?: "verified_answer" | "staff_draft";
   llm: LLMProvider;
   modelOverride?: string;
 }): Promise<{ reply: string; language: "en" | "ur"; piiBlocked: boolean }> {
   const language = params.language ?? "en";
   const reply = await params.llm.generateText({
-    systemPrompt: buildDraftReplySystemPrompt(language),
-    userPrompt: `Bill: ${params.provider}${params.billMonth ? ` (${formatMonthLabel(params.billMonth)})` : ""}\nCustomer question: ${params.question}\nVerified answer: ${params.answer}`,
+    systemPrompt: buildDraftReplySystemPrompt(language, params.source),
+    userPrompt: `Bill: ${params.provider}${params.billMonth ? ` (${formatMonthLabel(params.billMonth)})` : ""}\n${params.source === "staff_draft" ? "Staff-provided draft" : "Customer question"}: ${params.question}\n${params.source === "staff_draft" ? "Draft text to rewrite" : "Verified answer"}: ${params.answer}`,
     temperature: 0.2,
     modelOverride: params.modelOverride,
   });
